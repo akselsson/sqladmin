@@ -305,8 +305,9 @@ The options available are:
 !!! tip
 
     You can show related model's attributes by using a string value. For example
-    "address.zip_code" will load the relationship but it will trigger extra queries for each
-    relationship loading.
+    "address.zip_code" shows the `zip_code` of each row's `address`. The relationships on
+    such a path are loaded with the rows (`selectinload`), on the list, details and export
+    pages, so they do not cost a query per row.
 
 ## Pagination options
 
@@ -690,13 +691,12 @@ To add custom action on models to the Admin, you can use the `action` decorator.
             confirmation_message="Are you sure?",
             add_in_detail=True,
             add_in_list=True,
+            method="POST",
         )
         async def approve_users(self, request: Request):
             pks = request.query_params.get("pks", "").split(",")
-            if pks:
-                for pk in pks:
-                    model: User = await self.get_object_for_edit(pk)
-                    ...
+            for pk in pks:
+                ...
 
             referer = request.headers.get("Referer")
             Flash.success(request, "Users approved successfully")
@@ -715,6 +715,19 @@ The available options for `action` are:
 - `add_in_list`: A boolean indicating if this action should be available in list page.
 - `add_in_detail`: A boolean indicating if this action should be available in detail page.
 - `confirmation_message`: A string message that if defined, will open a modal to ask for confirmation before calling the action method.
+- `method`: The HTTP method of the action: `"GET"` (default) or `"POST"`. The selected PKs are passed in the `pks` query parameter for both methods.
+
+!!! warning
+
+    Use `"POST"` for actions that change data. A `GET` action can be triggered by a link on another site (CSRF).
+
+    This protection relies on the session cookie being `SameSite=Lax` or `Strict` (the Starlette `SessionMiddleware` default). SQLAdmin does not add a CSRF token, so it does not protect apps that use `SameSite=None` cookies or requests from sibling subdomains.
+
+Redirects from `POST` actions are sent as `303 See Other`, so the browser loads the target page with `GET`.
+
+!!! note
+
+    If you have copied `list.html`, `details.html` or the action confirmation modals into your own templates, update the copies before you use `"POST"` actions. An older copy still sends `GET`, and the action answers with `405 Method Not Allowed`. The list page needs the `data-action-method` attribute on the action links, and the details page needs a `<form method="post">` in place of the link. Both pages must also pass `method` to the confirmation modal that they include.
 
 ### Toast Notifications
 
